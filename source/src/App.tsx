@@ -45,20 +45,21 @@ function localStory(raw: LocalStory, urls: Map<string, string>): Story {
             ? { type: 'text', text: block.text }
             : { type: block.type, src: urls.get(block.mediaId) || '', caption: block.caption }
     );
+    const firstImage = raw.blocks.find((block) => block.type === 'image');
     return {
         id: `local:${raw.id}`,
         title: raw.title,
         video: raw.backgroundId ? urls.get(raw.backgroundId) || '' : '',
-        poster: '',
+        poster: firstImage ? urls.get(firstImage.mediaId) || '' : '',
         blocks,
     };
 }
 
-function Inline({ src, caption }: { src: string; caption: string }) {
+function Inline({ src, caption, kind }: { src: string; caption: string; kind: 'image' | 'video' }) {
     if (!src) return null;
     return (
         <figure className="hk-fig">
-            {src.indexOf('blob:') === 0 || src.indexOf('data:video') === 0 || /\.mp4($|\?)/.test(src)
+            {kind === 'video'
                 ? <video className="hk-inline" src={src} controls playsInline preload="metadata" />
                 : <img className="hk-inline" src={src} alt={caption} loading="lazy" />}
             {caption ? <figcaption className="hk-cap">{caption}</figcaption> : null}
@@ -68,7 +69,7 @@ function Inline({ src, caption }: { src: string; caption: string }) {
 
 function BlockView({ block }: { block: Block }) {
     if (block.type === 'text') return <p className="hk-p">{block.text}</p>;
-    return <Inline src={block.src} caption={block.caption} />;
+    return <Inline src={block.src} caption={block.caption} kind={block.type} />;
 }
 
 function Backdrop({ poster, video }: { poster?: string; video?: string }) {
