@@ -14,9 +14,9 @@ export type MediaItem = {
 };
 
 export type LocalBlock =
-    | { type: 'text'; text: string }
-    | { type: 'image'; mediaId: string; caption: string }
-    | { type: 'video'; mediaId: string; caption: string };
+    | { type: 'text'; text: string; key?: string }
+    | { type: 'image'; mediaId: string; caption: string; key?: string }
+    | { type: 'video'; mediaId: string; caption: string; key?: string };
 
 export type LocalStory = {
     id: string;
