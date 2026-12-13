@@ -83,7 +83,9 @@ export function Editor({ story, media, urls, onSave, onDelete, onClose, onUpload
     const [title, setTitle] = useState(story ? story.title : '');
     const [backgroundId, setBackgroundId] = useState<string | null>(story ? story.backgroundId : null);
     const [blocks, setBlocks] = useState<LocalBlock[]>(story ? story.blocks.map((b) => ({ ...b })) : [{ type: 'text', text: '' }]);
-    const [picker, setPicker] = useState<{ target: 'background'; kind: MediaKind } | { target: 'block'; index: number; kind: MediaKind } | null>(null);
+    const [picker, setPicker] = useState<
+        { target: 'background'; kind: MediaKind } | { target: 'block'; index: number; kind: MediaKind } | { target: 'new'; kind: MediaKind } | null
+    >(null);
     const [busy, setBusy] = useState(false);
 
     const mediaById = (id: string | null) => (id ? media.find((item) => item.id === id) || null : null);
@@ -112,20 +114,20 @@ export function Editor({ story, media, urls, onSave, onDelete, onClose, onUpload
             setBlocks((list) => [...list, { type: 'text', text: '' }]);
             return;
         }
-        const index = blocks.length;
-        setBlocks((list) => [...list, { type, mediaId: '', caption: '' } as LocalBlock]);
-        setPicker({ target: 'block', index, kind: type === 'image' ? 'image' : 'video' });
+        setPicker({ target: 'new', kind: type === 'image' ? 'image' : 'video' });
+    }
+
+    function applyPick(item: { id: string }) {
+        if (!picker) return;
+        if (picker.target === 'background') setBackgroundId(item.id);
+        else if (picker.target === 'block') updateBlock(picker.index, { mediaId: item.id } as Partial<LocalBlock>);
+        else setBlocks((list) => [...list, { type: picker.kind, mediaId: item.id, caption: '' } as LocalBlock]);
+        setPicker(null);
     }
 
     async function uploadAndPick(files: File[]) {
         const added = await onUpload(files);
-        if (!added.length) return;
-        const first = added[0];
-        if (picker && picker.target === 'background') setBackgroundId(first.id);
-        if (picker && picker.target === 'block' && picker.index >= 0) {
-            updateBlock(picker.index, { mediaId: first.id } as Partial<LocalBlock>);
-        }
-        setPicker(null);
+        if (added.length) applyPick(added[0]);
     }
 
     function save() {
@@ -253,11 +255,7 @@ export function Editor({ story, media, urls, onSave, onDelete, onClose, onUpload
                     kind={picker.kind}
                     media={media}
                     urls={urls}
-                    onPick={(item) => {
-                        if (picker.target === 'background') setBackgroundId(item.id);
-                        else if (picker.index >= 0) updateBlock(picker.index, { mediaId: item.id } as Partial<LocalBlock>);
-                        setPicker(null);
-                    }}
+                    onPick={(item) => applyPick(item)}
                     onUpload={uploadAndPick}
                     onClose={() => setPicker(null)}
                 />
