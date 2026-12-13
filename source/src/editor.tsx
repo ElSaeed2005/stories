@@ -84,7 +84,7 @@ export function Editor({ story, media, urls, onSave, onDelete, onClose, onUpload
     const [backgroundId, setBackgroundId] = useState<string | null>(story ? story.backgroundId : null);
     const [blocks, setBlocks] = useState<LocalBlock[]>(story ? story.blocks.map((b) => ({ ...b })) : [{ type: 'text', text: '' }]);
     const [picker, setPicker] = useState<
-        { target: 'background'; kind: MediaKind } | { target: 'block'; index: number; kind: MediaKind } | { target: 'new'; kind: MediaKind } | null
+        { target: 'background'; kind: MediaKind } | { target: 'block'; key: string; kind: MediaKind } | null
     >(null);
     const [busy, setBusy] = useState(false);
 
@@ -110,18 +110,22 @@ export function Editor({ story, media, urls, onSave, onDelete, onClose, onUpload
     }
 
     function addBlock(type: 'text' | 'image' | 'video') {
+        const key = newId('b');
         if (type === 'text') {
-            setBlocks((list) => [...list, { type: 'text', text: '' }]);
+            setBlocks((list) => [...list, { type: 'text', text: '', key }]);
             return;
         }
-        setPicker({ target: 'new', kind: type === 'image' ? 'image' : 'video' });
+        setBlocks((list) => [...list, { type, mediaId: '', caption: '', key } as LocalBlock]);
+        setPicker({ target: 'block', key, kind: type === 'image' ? 'image' : 'video' });
     }
 
     function applyPick(item: { id: string }) {
         if (!picker) return;
         if (picker.target === 'background') setBackgroundId(item.id);
-        else if (picker.target === 'block') updateBlock(picker.index, { mediaId: item.id } as Partial<LocalBlock>);
-        else setBlocks((list) => [...list, { type: picker.kind, mediaId: item.id, caption: '' } as LocalBlock]);
+        else {
+            const key = picker.key;
+            setBlocks((list) => list.map((block) => (block.key === key ? ({ ...block, mediaId: item.id } as LocalBlock) : block)));
+        }
         setPicker(null);
     }
 
@@ -205,7 +209,7 @@ export function Editor({ story, media, urls, onSave, onDelete, onClose, onUpload
                                         <span className="hk-block-thumb hk-bg-empty">اختار ملف</span>
                                     )}
                                     <div className="hk-block-media-side">
-                                        <button className="hk-btn hk-btn-soft" type="button" onClick={() => setPicker({ target: 'block', index, kind: block.type === 'image' ? 'image' : 'video' })}>
+                                        <button className="hk-btn hk-btn-soft" type="button" onClick={() => setPicker({ target: 'block', key: block.key || String(index), kind: block.type === 'image' ? 'image' : 'video' })}>
                                             {block.type === 'image' ? 'غيّر الصورة' : 'غيّر الفيديو'}
                                         </button>
                                         <input
