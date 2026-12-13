@@ -9,6 +9,7 @@ import {
     loadMedia,
     loadStories,
     newId,
+    mediaBlob,
     saveMedia,
     saveStory,
     type LocalStory,
@@ -253,7 +254,7 @@ export function App() {
 
     const urls = useMemo(() => {
         const map = new Map<string, string>();
-        media.forEach((item) => map.set(item.id, URL.createObjectURL(item.blob)));
+        media.forEach((item) => map.set(item.id, URL.createObjectURL(mediaBlob(item))));
         return map;
     }, [media]);
 
@@ -290,7 +291,7 @@ export function App() {
                 type: file.type,
                 size: file.size,
                 addedAt: Date.now(),
-                blob: file,
+                data: await file.arrayBuffer(),
             };
             await saveMedia(item);
             added.push(item);
