@@ -94,7 +94,7 @@
 .hk-actions { display: flex; gap: 0.6rem; margin: 0 1.2rem 1.2rem; flex-wrap: wrap; }
 .hk-btn-soft { background: rgba(255, 255, 255, 0.06); color: var(--text); border: 1px solid var(--line); }
 .hk-danger { color: #c98b7e; }
-.hk-hidden { display: none; }
+.hk-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .hk-card-blank { display: block; width: 100%; height: 100%; background: #141416; }
 
 /* المحرر */
