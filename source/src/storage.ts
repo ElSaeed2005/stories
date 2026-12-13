@@ -1,0 +1,126 @@
+// التخزين المحلي: الميديا والقصص اللي هو بيكتبها بنفسه في الموقع.
+// بيتخزن في المتصفح على جهازه (IndexedDB)، ويفضل موجود بعد ما يقفل الصفحة.
+
+export type MediaKind = 'video' | 'image';
+
+export type MediaItem = {
+    id: string;
+    name: string;
+    kind: MediaKind;
+    type: string;
+    size: number;
+    addedAt: number;
+    blob: Blob;
+};
+
+export type LocalBlock =
+    | { type: 'text'; text: string }
+    | { type: 'image'; mediaId: string; caption: string }
+    | { type: 'video'; mediaId: string; caption: string };
+
+export type LocalStory = {
+    id: string;
+    title: string;
+    backgroundId: string | null;
+    blocks: LocalBlock[];
+    updatedAt: number;
+};
+
+const DB_NAME = 'hk-author';
+const DB_VERSION = 1;
+
+function openDb(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('stories')) db.createObjectStore('stories', { keyPath: 'id' });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+function done(tx: IDBTransaction): Promise<void> {
+    return new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+    });
+}
+
+async function getAll<T>(store: string): Promise<T[]> {
+    const db = await openDb();
+    try {
+        const tx = db.transaction(store, 'readonly');
+        const request = tx.objectStore(store).getAll();
+        await done(tx);
+        return request.result as T[];
+    } finally {
+        db.close();
+    }
+}
+
+async function put(store: string, value: unknown): Promise<void> {
+    const db = await openDb();
+    try {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(value as never);
+        await done(tx);
+    } finally {
+        db.close();
+    }
+}
+
+async function remove(store: string, key: string): Promise<void> {
+    const db = await openDb();
+    try {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).delete(key);
+        await done(tx);
+    } finally {
+        db.close();
+    }
+}
+
+export async function loadMedia(): Promise<MediaItem[]> {
+    const list = await getAll<MediaItem>('media');
+    return list.sort((a, b) => b.addedAt - a.addedAt);
+}
+
+export function saveMedia(item: MediaItem): Promise<void> {
+    return put('media', item);
+}
+
+export function deleteMedia(id: string): Promise<void> {
+    return remove('media', id);
+}
+
+export async function loadStories(): Promise<LocalStory[]> {
+    const list = await getAll<LocalStory>('stories');
+    return list.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function saveStory(story: LocalStory): Promise<void> {
+    return put('stories', story);
+}
+
+export function deleteStory(id: string): Promise<void> {
+    return remove('stories', id);
+}
+
+export function newId(prefix: string): string {
+    const rand = Math.random().toString(36).slice(2, 10);
+    return `${prefix}-${Date.now().toString(36)}-${rand}`;
+}
+
+export async function storageInfo(): Promise<{ usage: number; quota: number } | null> {
+    if (!navigator.storage || !navigator.storage.estimate) return null;
+    try {
+        const est = await navigator.storage.estimate();
+        return { usage: est.usage || 0, quota: est.quota || 0 };
+    } catch {
+        return null;
+    }
+}
