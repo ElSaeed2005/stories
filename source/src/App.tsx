@@ -1,8 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { openStories } from './crypto';
 import { parseStories, sectionize, excerpt, wordCount } from './stories';
 import type { Block, Story } from './stories';
 import { MEDIA } from './media';
+import {
+    deleteMedia as removeMedia,
+    deleteStory as removeStory,
+    loadMedia,
+    loadStories,
+    newId,
+    saveMedia,
+    saveStory,
+    type LocalStory,
+    type MediaItem,
+} from './storage';
+import { Editor, MediaLibrary } from './editor';
 
 const MEDIA_MAP: Record<string, string> = {
     'videos/sample-loop.mp4': MEDIA.loop,
@@ -15,14 +27,40 @@ function resolveMedia(src: string): string {
     return MEDIA_MAP[src.replace(/^\.?\//, '')] || '';
 }
 
+function seedStory(raw: Story): Story {
+    return {
+        ...raw,
+        id: `seed:${raw.id}`,
+        video: resolveMedia(raw.video),
+        poster: resolveMedia(raw.poster),
+        blocks: raw.blocks.map((block) =>
+            block.type === 'text' ? block : { ...block, src: resolveMedia(block.src) }
+        ),
+    };
+}
+
+function localStory(raw: LocalStory, urls: Map<string, string>): Story {
+    const blocks: Block[] = raw.blocks.map((block) =>
+        block.type === 'text'
+            ? { type: 'text', text: block.text }
+            : { type: block.type, src: urls.get(block.mediaId) || '', caption: block.caption }
+    );
+    return {
+        id: `local:${raw.id}`,
+        title: raw.title,
+        video: raw.backgroundId ? urls.get(raw.backgroundId) || '' : '',
+        poster: '',
+        blocks,
+    };
+}
+
 function Inline({ src, caption }: { src: string; caption: string }) {
-    const url = resolveMedia(src);
-    if (!url) return null;
+    if (!src) return null;
     return (
         <figure className="hk-fig">
-            {url.indexOf('data:video') === 0
-                ? <video className="hk-inline" src={url} controls playsInline preload="metadata" />
-                : <img className="hk-inline" src={url} alt={caption} loading="lazy" />}
+            {src.indexOf('blob:') === 0 || src.indexOf('data:video') === 0 || /\.mp4($|\?)/.test(src)
+                ? <video className="hk-inline" src={src} controls playsInline preload="metadata" />
+                : <img className="hk-inline" src={src} alt={caption} loading="lazy" />}
             {caption ? <figcaption className="hk-cap">{caption}</figcaption> : null}
         </figure>
     );
@@ -33,19 +71,21 @@ function BlockView({ block }: { block: Block }) {
     return <Inline src={block.src} caption={block.caption} />;
 }
 
-function Backdrop() {
+function Backdrop({ poster, video }: { poster?: string; video?: string }) {
     const ref = useRef<HTMLVideoElement | null>(null);
+    const posterSrc = poster === undefined ? MEDIA.poster : poster;
+    const videoSrc = video === undefined ? MEDIA.loop : video;
     useEffect(() => {
         const el = ref.current;
         if (!el) return;
         el.muted = true;
         const play = el.play();
         if (play && typeof play.catch === 'function') play.catch(() => undefined);
-    }, []);
+    }, [videoSrc]);
     return (
         <div className="hk-backdrop" aria-hidden="true">
-            <img className="hk-bg-img" src={MEDIA.poster} alt="" />
-            <video className="hk-bg-vid" ref={ref} src={MEDIA.loop} autoPlay muted loop playsInline preload="auto" />
+            {posterSrc ? <img className="hk-bg-img" src={posterSrc} alt="" /> : null}
+            {videoSrc ? <video className="hk-bg-vid" ref={ref} src={videoSrc} autoPlay muted loop playsInline preload="auto" /> : null}
             <span className="hk-veil" />
         </div>
     );
@@ -109,7 +149,15 @@ function Gate({ onOpen }: { onOpen: (stories: Story[]) => void }) {
     );
 }
 
-function Home({ stories, onPick }: { stories: Story[]; onPick: (story: Story) => void }) {
+type HomeProps = {
+    stories: Story[];
+    localIds: Set<string>;
+    onPick: (story: Story) => void;
+    onWrite: () => void;
+    onLibrary: () => void;
+};
+
+function Home({ stories, localIds, onPick, onWrite, onLibrary }: HomeProps) {
     return (
         <div className="hk-home">
             <header className="hk-head">
@@ -120,29 +168,36 @@ function Home({ stories, onPick }: { stories: Story[]; onPick: (story: Story) =>
                     {' · '}مقفولة عليك انت بس
                 </p>
             </header>
+            <div className="hk-actions">
+                <button className="hk-btn" type="button" onClick={onWrite}>اكتب حكاية</button>
+                <button className="hk-btn hk-btn-soft" type="button" onClick={onLibrary}>مكتبة الميديا</button>
+            </div>
             <ul className="hk-list">
-                {stories.map((story, index) => {
-                    const cover = resolveMedia(story.poster) || MEDIA.poster;
-                    return (
-                        <li key={story.id}>
-                            <button className="hk-card" type="button" onClick={() => onPick(story)}>
-                                <img className="hk-card-img" src={cover} alt="" loading="lazy" />
-                                <span className="hk-card-shade" aria-hidden="true" />
-                                <span className="hk-card-body">
-                                    <span className="hk-card-kicker">حكاية {index + 1}</span>
-                                    <span className="hk-card-title">{story.title}</span>
-                                    <span className="hk-card-ex">{excerpt(story)}</span>
+                {stories.map((story, index) => (
+                    <li key={story.id}>
+                        <button className="hk-card" type="button" onClick={() => onPick(story)}>
+                            {story.poster || story.video ? (
+                                <img className="hk-card-img" src={story.poster || undefined} alt="" loading="lazy" />
+                            ) : (
+                                <span className="hk-card-img hk-card-blank" />
+                            )}
+                            <span className="hk-card-shade" aria-hidden="true" />
+                            <span className="hk-card-body">
+                                <span className="hk-card-kicker">
+                                    حكاية {index + 1}
+                                    {localIds.has(story.id) ? ' · على الجهاز' : ''}
                                 </span>
-                            </button>
-                        </li>
-                    );
-                })}
+                                <span className="hk-card-title">{story.title}</span>
+                                <span className="hk-card-ex">{excerpt(story)}</span>
+                            </span>
+                        </button>
+                    </li>
+                ))}
             </ul>
             <footer className="hk-foot">
                 <button className="hk-link" type="button" onClick={() => window.location.reload()}>
                     اقفل الموقع
                 </button>
-                <span className="hk-note">قصة جديدة؟ ابعتها لمساعدك وهو بيضيفها.</span>
             </footer>
         </div>
     );
@@ -161,7 +216,7 @@ function StoryView({ story, onBack }: { story: Story; onBack: () => void }) {
             </nav>
             {sections.map((section, index) => (
                 <section className="hk-sec" key={index}>
-                    <Backdrop />
+                    <Backdrop poster={story.poster} video={story.video} />
                     <div className="hk-body">
                         {index === 0 ? (
                             <>
@@ -183,18 +238,119 @@ function StoryView({ story, onBack }: { story: Story; onBack: () => void }) {
     );
 }
 
+type View =
+    | { kind: 'home' }
+    | { kind: 'story'; id: string }
+    | { kind: 'editor'; id: string | null }
+    | { kind: 'library' };
+
 export function App() {
-    const [stories, setStories] = useState<Story[] | null>(null);
-    const [current, setCurrent] = useState<Story | null>(null);
+    const [seeds, setSeeds] = useState<Story[] | null>(null);
+    const [local, setLocal] = useState<LocalStory[]>([]);
+    const [media, setMedia] = useState<MediaItem[]>([]);
+    const [view, setView] = useState<View>({ kind: 'home' });
+
+    const urls = useMemo(() => {
+        const map = new Map<string, string>();
+        media.forEach((item) => map.set(item.id, URL.createObjectURL(item.blob)));
+        return map;
+    }, [media]);
+
+    useEffect(() => {
+        if (!seeds) return;
+        let alive = true;
+        (async () => {
+            const [stories, files] = await Promise.all([loadStories(), loadMedia()]);
+            if (!alive) return;
+            setLocal(stories);
+            setMedia(files);
+        })();
+        return () => { alive = false; };
+    }, [seeds]);
+
+    if (!seeds) {
+        return (
+            <div className="hk-root" dir="rtl" lang="ar">
+                <Gate onOpen={(list) => setSeeds(list.map(seedStory))} />
+            </div>
+        );
+    }
+
+    const localIds = new Set(local.map((story) => `local:${story.id}`));
+    const all: Story[] = [...local.map((story) => localStory(story, urls)), ...seeds];
+
+    async function addMedia(files: File[]): Promise<MediaItem[]> {
+        const added: MediaItem[] = [];
+        for (const file of files) {
+            const item: MediaItem = {
+                id: newId('media'),
+                name: file.name || 'ملف',
+                kind: file.type.startsWith('video') ? 'video' : 'image',
+                type: file.type,
+                size: file.size,
+                addedAt: Date.now(),
+                blob: file,
+            };
+            await saveMedia(item);
+            added.push(item);
+        }
+        setMedia(await loadMedia());
+        return added;
+    }
+
+    async function handleSave(story: LocalStory) {
+        await saveStory(story);
+        setLocal(await loadStories());
+        setView({ kind: 'home' });
+    }
+
+    async function handleDeleteStory(id: string) {
+        await removeStory(id);
+        setLocal(await loadStories());
+        setView({ kind: 'home' });
+    }
+
+    async function handleDeleteMedia(id: string) {
+        await removeMedia(id);
+        setMedia(await loadMedia());
+    }
 
     return (
         <div className="hk-root" dir="rtl" lang="ar">
-            {!stories ? <Gate onOpen={(list) => setStories(list)} /> : null}
-            {stories && !current ? (
-                <Home stories={stories} onPick={(story) => setCurrent(story)} />
+            {view.kind === 'home' ? (
+                <Home
+                    stories={all}
+                    localIds={localIds}
+                    onPick={(story) => setView({ kind: 'story', id: story.id })}
+                    onWrite={() => setView({ kind: 'editor', id: null })}
+                    onLibrary={() => setView({ kind: 'library' })}
+                />
             ) : null}
-            {stories && current ? (
-                <StoryView story={current} onBack={() => setCurrent(null)} />
+            {view.kind === 'story' ? (
+                (() => {
+                    const story = all.find((item) => item.id === view.id);
+                    return story ? <StoryView story={story} onBack={() => setView({ kind: 'home' })} /> : null;
+                })()
+            ) : null}
+            {view.kind === 'editor' ? (
+                <Editor
+                    story={view.id ? local.find((item) => item.id === view.id) || null : null}
+                    media={media}
+                    urls={urls}
+                    onSave={handleSave}
+                    onDelete={handleDeleteStory}
+                    onClose={() => setView({ kind: 'home' })}
+                    onUpload={addMedia}
+                />
+            ) : null}
+            {view.kind === 'library' ? (
+                <MediaLibrary
+                    media={media}
+                    urls={urls}
+                    onUpload={addMedia}
+                    onDelete={handleDeleteMedia}
+                    onClose={() => setView({ kind: 'home' })}
+                />
             ) : null}
         </div>
     );
