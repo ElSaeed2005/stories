@@ -10,8 +10,12 @@ export type MediaItem = {
     type: string;
     size: number;
     addedAt: number;
-    blob: Blob;
+    data: ArrayBuffer;
 };
+
+export function mediaBlob(item: MediaItem): Blob {
+    return new Blob([item.data], { type: item.type || (item.kind === 'video' ? 'video/mp4' : 'image/jpeg') });
+}
 
 export type LocalBlock =
     | { type: 'text'; text: string; key?: string }
