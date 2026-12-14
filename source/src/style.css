@@ -141,3 +141,15 @@
 .hk-block-thumb { width: 100%; max-width: 16rem; height: auto; max-height: 11rem; object-fit: contain; background: #000; border-radius: 0.45rem; border: 1px solid var(--line); }
 .hk-lib-thumb { width: 100%; height: 9rem; object-fit: contain; background: #000; border-radius: 0.45rem; }
 .hk-bg-thumb { width: 9rem; height: 5.2rem; object-fit: contain; background: #000; }
+
+/* فيديو واحد ثابت ورا الحكاية كلها */
+.hk-backdrop--fixed { position: fixed; inset: 0; z-index: 0; }
+.hk-story { position: relative; z-index: 1; }
+.hk-sec { background: transparent; position: relative; z-index: 1; }
+.hk-sec .hk-body { position: relative; z-index: 2; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.8), 0 0 3px rgba(0, 0, 0, 0.6); }
+.hk-story .hk-nav { position: relative; z-index: 3; }
+.hk-backdrop--fixed .hk-veil {
+    background:
+        radial-gradient(120% 80% at 50% 40%, rgba(6, 6, 7, 0.42) 0%, rgba(6, 6, 7, 0.72) 60%, rgba(6, 6, 7, 0.88) 100%),
+        linear-gradient(180deg, rgba(6, 6, 7, 0.72) 0%, rgba(6, 6, 7, 0.55) 45%, rgba(6, 6, 7, 0.82) 100%);
+}
