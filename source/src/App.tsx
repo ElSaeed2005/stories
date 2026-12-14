@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { openStories } from './crypto';
+import { openStories, openWithSavedKey } from './crypto';
 import { parseStories, sectionize, excerpt, wordCount } from './stories';
 import type { Block, Story } from './stories';
 import { MEDIA } from './media';
 import {
+    clearSessionKey,
+    loadSessionKey,
+    saveSessionKey,
     deleteMedia as removeMedia,
     deleteStory as removeStory,
     loadMedia,
@@ -93,7 +96,7 @@ function Backdrop({ poster, video }: { poster?: string; video?: string }) {
     );
 }
 
-function Gate({ onOpen }: { onOpen: (stories: Story[]) => void }) {
+function Gate({ onOpen }: { onOpen: (stories: Story[], key: CryptoKey) => void }) {
     const [pw, setPw] = useState('');
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
@@ -104,14 +107,14 @@ function Gate({ onOpen }: { onOpen: (stories: Story[]) => void }) {
         setBusy(true);
         setError('');
         try {
-            const text = await openStories(pw);
-            const list = parseStories(text);
+            const opened = await openStories(pw);
+            const list = parseStories(opened.text);
             if (!list.length) {
                 setError('الملف اتفك لكن مفيش قصص فيه.');
                 return;
             }
             setPw('');
-            onOpen(list);
+            onOpen(list, opened.key);
         } catch (err) {
             setError('الباسورد غلط، جرّب تاني.');
         } finally {
@@ -197,7 +200,13 @@ function Home({ stories, localIds, onPick, onWrite, onLibrary }: HomeProps) {
                 ))}
             </ul>
             <footer className="hk-foot">
-                <button className="hk-link" type="button" onClick={() => window.location.reload()}>
+                <button
+                    className="hk-link"
+                    type="button"
+                    onClick={() => {
+                        void clearSessionKey().finally(() => window.location.reload());
+                    }}
+                >
                     اقفل الموقع
                 </button>
             </footer>
@@ -248,6 +257,7 @@ type View =
 
 export function App() {
     const [seeds, setSeeds] = useState<Story[] | null>(null);
+    const [restoring, setRestoring] = useState(true);
     const [local, setLocal] = useState<LocalStory[]>([]);
     const [media, setMedia] = useState<MediaItem[]>([]);
     const [view, setView] = useState<View>({ kind: 'home' });
@@ -257,6 +267,25 @@ export function App() {
         media.forEach((item) => map.set(item.id, URL.createObjectURL(mediaBlob(item))));
         return map;
     }, [media]);
+
+    useEffect(() => {
+        let alive = true;
+        (async () => {
+            try {
+                const saved = await loadSessionKey();
+                if (saved) {
+                    const text = await openWithSavedKey(saved);
+                    const list = parseStories(text);
+                    if (alive && list.length) setSeeds(list.map(seedStory));
+                }
+            } catch {
+                /* مفتاح قديم مش صالح: نطلب الباسورد */
+            } finally {
+                if (alive) setRestoring(false);
+            }
+        })();
+        return () => { alive = false; };
+    }, []);
 
     useEffect(() => {
         if (!seeds) return;
@@ -271,9 +300,17 @@ export function App() {
     }, [seeds]);
 
     if (!seeds) {
+        if (restoring) {
+            return <div className="hk-root" dir="rtl" lang="ar" />;
+        }
         return (
             <div className="hk-root" dir="rtl" lang="ar">
-                <Gate onOpen={(list) => setSeeds(list.map(seedStory))} />
+                <Gate
+                    onOpen={(list, key) => {
+                        void saveSessionKey(key);
+                        setSeeds(list.map(seedStory));
+                    }}
+                />
             </div>
         );
     }
