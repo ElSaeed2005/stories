@@ -76,7 +76,7 @@ function BlockView({ block }: { block: Block }) {
     return <Inline src={block.src} caption={block.caption} kind={block.type} />;
 }
 
-function Backdrop({ poster, video }: { poster?: string; video?: string }) {
+function Backdrop({ poster, video, fixed }: { poster?: string; video?: string; fixed?: boolean }) {
     const ref = useRef<HTMLVideoElement | null>(null);
     const posterSrc = poster === undefined ? MEDIA.poster : poster;
     const videoSrc = video === undefined ? MEDIA.loop : video;
@@ -88,7 +88,7 @@ function Backdrop({ poster, video }: { poster?: string; video?: string }) {
         if (play && typeof play.catch === 'function') play.catch(() => undefined);
     }, [videoSrc]);
     return (
-        <div className="hk-backdrop" aria-hidden="true">
+        <div className={fixed ? 'hk-backdrop hk-backdrop--fixed' : 'hk-backdrop'} aria-hidden="true">
             {posterSrc ? <img className="hk-bg-img" src={posterSrc} alt="" /> : null}
             {videoSrc ? <video className="hk-bg-vid" ref={ref} src={videoSrc} autoPlay muted loop playsInline preload="auto" /> : null}
             <span className="hk-veil" />
@@ -225,9 +225,9 @@ function StoryView({ story, onBack }: { story: Story; onBack: () => void }) {
                     → كل الحكايات
                 </button>
             </nav>
+            <Backdrop poster={story.poster} video={story.video} fixed />
             {sections.map((section, index) => (
                 <section className="hk-sec" key={index}>
-                    <Backdrop poster={story.poster} video={story.video} />
                     <div className="hk-body">
                         {index === 0 ? (
                             <>
