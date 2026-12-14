@@ -278,10 +278,14 @@ type LibraryProps = {
     onUpload: (files: File[]) => void;
     onDelete: (id: string) => void;
     onClose: () => void;
+    onExport: () => void;
+    onImport: (file: File) => void;
+    backupNote: string;
 };
 
-export function MediaLibrary({ media, urls, onUpload, onDelete, onClose }: LibraryProps) {
+export function MediaLibrary({ media, urls, onUpload, onDelete, onClose, onExport, onImport, backupNote }: LibraryProps) {
     const input = useRef<HTMLInputElement | null>(null);
+    const backupInput = useRef<HTMLInputElement | null>(null);
     const total = media.reduce((sum, item) => sum + item.size, 0);
     return (
         <div className="hk-library">
@@ -308,6 +312,31 @@ export function MediaLibrary({ media, urls, onUpload, onDelete, onClose }: Libra
                     if (files.length) onUpload(files);
                 }}
             />
+            <div className="hk-backup">
+                <p className="hk-label">نسخة احتياطية</p>
+                <div className="hk-add-row">
+                    <button className="hk-btn hk-btn-soft" type="button" onClick={onExport}>نزّل نسخة</button>
+                    <button className="hk-btn hk-btn-soft" type="button" onClick={() => backupInput.current && backupInput.current.click()}>
+                        استورد نسخة
+                    </button>
+                </div>
+                <input
+                    ref={backupInput}
+                    className="hk-hidden"
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={(event) => {
+                        const file = (event.target.files || [])[0];
+                        event.target.value = '';
+                        if (file) onImport(file);
+                    }}
+                />
+                {backupNote ? <p className="hk-note">{backupNote}</p> : null}
+                <p className="hk-note">
+                    النسخة فيها كل حكاياتك وكل ملفات المكتبة في ملف واحد. نزّلها واحتفظ بها بره الموقع، ولو حصل حاجة استوردها
+                    تاني وهي راجعة زي ما كانت.
+                </p>
+            </div>
             {media.length === 0 ? (
                 <p className="hk-note">المكتبة فاضية. ارفع الفيديوهات والصور اللي هتستخدمها في الحكايات.</p>
             ) : (
