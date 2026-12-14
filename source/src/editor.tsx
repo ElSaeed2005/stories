@@ -7,10 +7,12 @@ function fmtSize(bytes: number): string {
     return `${Math.max(1, Math.round(bytes / 1024))} كيلو`;
 }
 
-export function MediaThumb({ item, url, className }: { item: MediaItem; url: string; className?: string }) {
+export function MediaThumb({ item, url, className, playable }: { item: MediaItem; url: string; className?: string; playable?: boolean }) {
     if (!url) return <span className={className} />;
     if (item.kind === 'video') {
-        return <video className={className} src={url} muted playsInline preload="metadata" />;
+        return playable
+            ? <video className={className} src={url} controls playsInline preload="metadata" />
+            : <video className={className} src={url} muted playsInline preload="metadata" />;
     }
     return <img className={className} src={url} alt="" loading="lazy" />;
 }
@@ -54,11 +56,12 @@ export function MediaPicker({ kind, media, urls, onPick, onUpload, onClose }: Pi
                 ) : (
                     <ul className="hk-pick-list">
                         {list.map((item) => (
-                            <li key={item.id}>
-                                <button className="hk-pick" type="button" onClick={() => onPick(item)}>
-                                    <MediaThumb item={item} url={urls.get(item.id) || ''} className="hk-pick-thumb" />
-                                    <span className="hk-pick-name">{item.name}</span>
-                                    <span className="hk-pick-size">{fmtSize(item.size)}</span>
+                            <li key={item.id} className="hk-pick-row">
+                                <MediaThumb item={item} url={urls.get(item.id) || ''} className="hk-pick-thumb" playable={item.kind === 'video'} />
+                                <span className="hk-pick-name">{item.name}</span>
+                                <span className="hk-pick-size">{fmtSize(item.size)}</span>
+                                <button className="hk-btn hk-btn-soft hk-pick-use" type="button" onClick={() => onPick(item)}>
+                                    استخدمه
                                 </button>
                             </li>
                         ))}
@@ -169,7 +172,7 @@ export function Editor({ story, media, urls, onSave, onDelete, onClose, onUpload
                 <span className="hk-label">خلفية الحكاية</span>
                 <div className="hk-bg-row">
                     {bg ? (
-                        <MediaThumb item={bg} url={urls.get(bg.id) || ''} className="hk-bg-thumb" />
+                        <MediaThumb item={bg} url={urls.get(bg.id) || ''} className="hk-bg-thumb" playable={bg.kind === 'video'} />
                     ) : (
                         <span className="hk-bg-thumb hk-bg-empty">مفيش خلفية</span>
                     )}
@@ -204,6 +207,7 @@ export function Editor({ story, media, urls, onSave, onDelete, onClose, onUpload
                                             item={mediaById(block.mediaId) || ({ kind: block.type } as MediaItem)}
                                             url={urls.get(block.mediaId) || ''}
                                             className="hk-block-thumb"
+                                            playable={block.type === 'video'}
                                         />
                                     ) : (
                                         <span className="hk-block-thumb hk-bg-empty">اختار ملف</span>
@@ -310,7 +314,7 @@ export function MediaLibrary({ media, urls, onUpload, onDelete, onClose }: Libra
                 <ul className="hk-lib-grid">
                     {media.map((item) => (
                         <li key={item.id} className="hk-lib-item">
-                            <MediaThumb item={item} url={urls.get(item.id) || ''} className="hk-lib-thumb" />
+                            <MediaThumb item={item} url={urls.get(item.id) || ''} className="hk-lib-thumb" playable={item.kind === 'video'} />
                             <span className="hk-lib-name">{item.name}</span>
                             <span className="hk-lib-meta">{item.kind === 'video' ? 'فيديو' : 'صورة'} · {fmtSize(item.size)}</span>
                             <button
