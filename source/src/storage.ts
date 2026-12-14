@@ -36,14 +36,40 @@ const DB_VERSION = 2;
 function openDb(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
+        // لو تاب تاني فاتح نسخة قديمة من قاعدة البيانات، الفتح بيتعلق.
+        // بنرفض بعد فترة بدل ما الصفحة تفضل فاضية.
+        let settled = false;
+        const fail = () => {
+            if (settled) return;
+            settled = true;
+            reject(new Error('idb-blocked'));
+        };
+        const timer = setTimeout(fail, 4000);
+        request.onblocked = () => {
+            // بنسيب المحاولة تكمل، بس من غير ما نعلّق الصفحة
+            setTimeout(fail, 1500);
+        };
         request.onupgradeneeded = () => {
             const db = request.result;
             if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'id' });
             if (!db.objectStoreNames.contains('stories')) db.createObjectStore('stories', { keyPath: 'id' });
             if (!db.objectStoreNames.contains('session')) db.createObjectStore('session', { keyPath: 'id' });
         };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            clearTimeout(timer);
+            if (settled) {
+                request.result.close();
+                return;
+            }
+            settled = true;
+            resolve(request.result);
+        };
+        request.onerror = () => {
+            clearTimeout(timer);
+            if (settled) return;
+            settled = true;
+            reject(request.error);
+        };
     });
 }
 
