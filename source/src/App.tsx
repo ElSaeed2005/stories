@@ -270,6 +270,7 @@ export function App() {
 
     useEffect(() => {
         let alive = true;
+        const guard = setTimeout(() => { if (alive) setRestoring(false); }, 5000);
         (async () => {
             try {
                 const saved = await loadSessionKey();
@@ -281,10 +282,11 @@ export function App() {
             } catch {
                 /* مفتاح قديم مش صالح: نطلب الباسورد */
             } finally {
+                clearTimeout(guard);
                 if (alive) setRestoring(false);
             }
         })();
-        return () => { alive = false; };
+        return () => { alive = false; clearTimeout(guard); };
     }, []);
 
     useEffect(() => {
