@@ -31,7 +31,7 @@ export type LocalStory = {
 };
 
 const DB_NAME = 'hk-author';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 function openDb(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
@@ -40,6 +40,7 @@ function openDb(): Promise<IDBDatabase> {
             const db = request.result;
             if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'id' });
             if (!db.objectStoreNames.contains('stories')) db.createObjectStore('stories', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('session')) db.createObjectStore('session', { keyPath: 'id' });
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
@@ -117,6 +118,50 @@ export function deleteStory(id: string): Promise<void> {
 export function newId(prefix: string): string {
     const rand = Math.random().toString(36).slice(2, 10);
     return `${prefix}-${Date.now().toString(36)}-${rand}`;
+}
+
+// مفتاح الفتح المحفوظ: عشان الموقع يفضل مفتوح بعد ما يقفل الصفحة.
+const SESSION_KEY = 'unlock';
+
+export async function loadSessionKey(): Promise<CryptoKey | null> {
+    const db = await openDb();
+    try {
+        const tx = db.transaction('session', 'readonly');
+        const request = tx.objectStore('session').get(SESSION_KEY);
+        await done(tx);
+        const record = request.result as { key: CryptoKey; expiresAt: number } | undefined;
+        if (!record) return null;
+        if (record.expiresAt && record.expiresAt < Date.now()) return null;
+        return record.key || null;
+    } catch {
+        return null;
+    } finally {
+        db.close();
+    }
+}
+
+export async function saveSessionKey(key: CryptoKey, days = 30): Promise<void> {
+    const db = await openDb();
+    try {
+        const tx = db.transaction('session', 'readwrite');
+        tx.objectStore('session').put({ id: SESSION_KEY, key, expiresAt: Date.now() + days * 86400000 });
+        await done(tx);
+    } catch {
+        /* لو المتصفح رفض يحفظ المفتاح، الباسورد هيتطلب تاني، وده مش مشكلة */
+    } finally {
+        db.close();
+    }
+}
+
+export async function clearSessionKey(): Promise<void> {
+    const db = await openDb();
+    try {
+        const tx = db.transaction('session', 'readwrite');
+        tx.objectStore('session').delete(SESSION_KEY);
+        await done(tx);
+    } finally {
+        db.close();
+    }
 }
 
 export async function storageInfo(): Promise<{ usage: number; quota: number } | null> {
