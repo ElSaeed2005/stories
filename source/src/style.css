@@ -153,3 +153,6 @@
         radial-gradient(120% 80% at 50% 40%, rgba(6, 6, 7, 0.42) 0%, rgba(6, 6, 7, 0.72) 60%, rgba(6, 6, 7, 0.88) 100%),
         linear-gradient(180deg, rgba(6, 6, 7, 0.72) 0%, rgba(6, 6, 7, 0.55) 45%, rgba(6, 6, 7, 0.82) 100%);
 }
+
+/* النسخة الاحتياطية */
+.hk-backup { margin: 1.2rem 0; padding: 0.9rem; border: 1px solid var(--line); border-radius: 0.7rem; background: rgba(255, 255, 255, 0.02); }
