@@ -19,6 +19,7 @@ import {
     type MediaItem,
 } from './storage';
 import { Editor, MediaLibrary } from './editor';
+import { buildBackup, downloadBlob, restoreBackup } from './backup';
 
 const MEDIA_MAP: Record<string, string> = {
     'videos/sample-loop.mp4': MEDIA.loop,
@@ -261,6 +262,7 @@ export function App() {
     const [local, setLocal] = useState<LocalStory[]>([]);
     const [media, setMedia] = useState<MediaItem[]>([]);
     const [view, setView] = useState<View>({ kind: 'home' });
+    const [backupNote, setBackupNote] = useState('');
 
     const urls = useMemo(() => {
         const map = new Map<string, string>();
@@ -391,6 +393,27 @@ export function App() {
                     onUpload={addMedia}
                     onDelete={handleDeleteMedia}
                     onClose={() => setView({ kind: 'home' })}
+                    backupNote={backupNote}
+                    onExport={async () => {
+                        try {
+                            const blob = await buildBackup();
+                            const stamp = new Date().toISOString().slice(0, 10);
+                            downloadBlob(blob, `حكايات-نسخة-${stamp}.json`);
+                            setBackupNote('النسخة اتنزّلت. احتفظ بها بره الموقع.');
+                        } catch {
+                            setBackupNote('مش قادر أعمل النسخة. جرّب تاني.');
+                        }
+                    }}
+                    onImport={async (file) => {
+                        try {
+                            const result = await restoreBackup(file);
+                            setLocal(await loadStories());
+                            setMedia(await loadMedia());
+                            setBackupNote(`تم الاسترجاع: ${result.stories} حكاية و ${result.media} ملف.`);
+                        } catch {
+                            setBackupNote('الملف مش نسخة صالحة.');
+                        }
+                    }}
                 />
             ) : null}
         </div>
